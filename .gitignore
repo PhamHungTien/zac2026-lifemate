@@ -1,0 +1,31 @@
+# Competition data (not redistributable) and everything derived from it
+train+public_test/
+private_test/
+*_environment/
+data/
+sft/
+asr/
+*.wav
+*.jsonl
+!configs/**/*.jsonl
+
+# Models, checkpoints, build outputs
+saved_models/
+ckpt*/
+models/
+runs/
+result/
+docker/ctx/
+*.safetensors
+*.onnx
+*.pt
+*.tar
+*.tar.gz
+
+# Python / OS
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+._*

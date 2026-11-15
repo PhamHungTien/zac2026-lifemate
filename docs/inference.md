@@ -1,0 +1,47 @@
+# Inference
+
+## Docker (as used by the organizers)
+
+The image is built from `docker/Dockerfile`: base `nvidia/cuda:13.2.0-devel-ubuntu22.04`, Python 3.12 in `/opt/venv`, dependencies pinned by
+`docker/requirements.txt` + `docker/constraints.txt` (torch 2.13.0 with CUDA 13.0 libraries from pip, vLLM 0.32.0, transformers 5.19.0,
+sherpa-onnx 2.0.1, prebuilt FlashInfer kernels). Code and models live in `/code`:
+
+```
+/code/predict.sh  predict.py  predict_notebook.ipynb  start_jupyter.sh  requirements.txt  README.md  lifemate/
+/code/saved_models/{asr,gipformer,llm}/
+/code/training_code/
+```
+
+```bash
+docker run --gpus '"device=0"' --network none -v /path/to/data:/data:ro -v $PWD/result:/result \
+    zac2026-phamhungtien:v1 /bin/bash /code/predict.sh
+```
+
+- `/data` may be the parent of the split folder (`/data/private_test/private_test.jsonl`, …) or the split folder itself; the split is detected
+  from `<split>/<split>_tools_catalog.json`. `zaic_tools` is imported from the split folder, never from the image. Nothing is written to `/data`.
+- Output: `/result/submission.jsonl` with `{"id", "tool_calls", "state_hash", "time"}` per sample (`time` in ms, measured from before the
+  audio is read until the episode ends), plus `/result/timing.jsonl`. Model loading time and prediction time are printed to stdout.
+- All hyper-parameters are defaults in `predict.py`: ASR beam 5, Gipformer 4 threads, `gpu_memory_utilization=0.60`, `max_model_len=16384`,
+  `max_num_seqs=16`, time budget 25 s per sample, guards `GUARD_XREF=1 GUARD_BAL=1 HINT_BILL=1 HINT_GOLD=1`.
+
+## Timing notebook
+
+```bash
+docker run -it --gpus '"device=0"' -p 9777:9777 -v /path/to/data:/data:ro -v $PWD/result:/result \
+    zac2026-phamhungtien:v1 /bin/bash /code/start_jupyter.sh      # password: zac2026
+```
+
+`predict_notebook.ipynb` → *Run All*: (1) fixed seed, (2) load models, (3) read test cases, (4) predict sample by sample →
+`/result/jupyter_submission.jsonl`, same format and same predictions as `submission.jsonl`.
+
+## Without Docker
+
+```bash
+bash scripts/run_local.sh /path/to/data /path/to/saved_models [GPU]
+```
+
+The script sets the same environment variables as the image and writes `result/submission.jsonl`.
+
+## Speed
+
+Measured on a 48 GB GPU capped at 32 GB: mean 3–4 s per sample, p95 ≈ 7 s, max ≈ 13 s; model loading ≈ 25 s.

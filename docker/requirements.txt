@@ -1,0 +1,16 @@
+# ZAC2026 LifeMate — Đội PHẠM HÙNG TIẾN
+# Base image: nvidia/cuda:13.2.0-devel-ubuntu22.04 (CUDA 13.2) + Python 3.12 (venv /opt/venv).
+# Cài (như image chính thức của vLLM): uv pip install --index-strategy unsafe-best-match -r requirements.txt
+# (khi dựng image, phiên bản mọi gói phụ thuộc được ghim trùng môi trường đã dùng để huấn luyện/đánh giá)
+--extra-index-url https://flashinfer.ai/whl/cu130
+--extra-index-url https://flashinfer.ai/whl
+torch==2.13.0
+vllm==0.32.0
+transformers==5.19.0
+flashinfer-cubin==0.7.0.post1
+flashinfer-jit-cache==0.7.0.post1+cu130
+soundfile==0.13.1
+librosa==0.11.0
+sherpa-onnx==2.0.1
+jupyterlab==4.6.6
+ipykernel==7.4.0

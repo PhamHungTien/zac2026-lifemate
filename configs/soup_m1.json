@@ -1,0 +1,41 @@
+{
+ "formula": "W = W0 + sum_i w_i * dW_i (lowmem, c\u1ed9ng delta LoRA tr\u1ef1c ti\u1ebfp)",
+ "base": "Qwen/Qwen3.5-4B",
+ "loras": [
+  "ckpt/q35_v25",
+  "ckpt/q35_v25s2",
+  "ckpt/q35_v26",
+  "ckpt/q35_v27",
+  "ckpt/q35_v27b",
+  "ckpt/q35_v27c",
+  "ckpt/q35_v28",
+  "ckpt/q35_v29",
+  "ckpt/q35_v30r16_301",
+  "ckpt/q35_v32r16"
+ ],
+ "weights": [
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1,
+  0.1
+ ],
+ "sum_w": 1.0,
+ "adapter_sha256": {
+  "ckpt/q35_v25": "5d62c4e34c2d755abe9079bc65e886bbd6ccec9180dc5a73970dec4931e50a07",
+  "ckpt/q35_v25s2": "bd55b5148e974a27b709a4b6f1c0ab177bb48dc85863395e38303ad82ad1ca6a",
+  "ckpt/q35_v26": "c3e447ce427a701c74fce3f54013f0530af9f0ed1a7435c07f30dc1e00a1a2b1",
+  "ckpt/q35_v27": "6f675a651fb66c5b4591dbdc1b64dc2784d381c3dd0757579a99e20c44017379",
+  "ckpt/q35_v27b": "420df3ccf58d25183fe4f7e0b4d73b6fe3036abd6d5e5a6d8a5f5a45e6ccae97",
+  "ckpt/q35_v27c": "202c337adfb99a3b6b32f695f28f0fcd2700b5d935c8cc250b68bf4ac90fbd68",
+  "ckpt/q35_v28": "4cc4c65fbb934cc9e6b7a58c6a17aa70dd4b54d2a33037ea4a3ccfb4e0c88ba3",
+  "ckpt/q35_v29": "920da644eb29fa5e7e759d0f79e92ba006fbb4e2c9427ad66013d04fa4191de4",
+  "ckpt/q35_v30r16_301": "e589cba222d7e2ed08c3918de447e3bda46aaf472cf0613d4422e0c0ae7b3b23",
+  "ckpt/q35_v32r16": "c0b52721cbf245fad13d54833a757c72206142a3535bba25ead598f1b7bb3ddb"
+ }
+}

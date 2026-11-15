@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+title: "LifeMate: a Vietnamese voice agent that turns speech into tool calls (Zalo AI Challenge 2026)"
+message: "If you use this code, please cite it as below."
+type: software
+authors:
+  - family-names: "Phạm"
+    given-names: "Hùng Tiến"
+license: MIT
+date-released: 2026-11-15
+keywords: [speech recognition, tool calling, LLM agent, Vietnamese, model soup, LoRA]
