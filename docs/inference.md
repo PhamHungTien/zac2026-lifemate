@@ -42,6 +42,10 @@ bash scripts/run_local.sh /path/to/data /path/to/saved_models [GPU]
 
 The script sets the same environment variables as the image and writes `result/submission.jsonl`.
 
-## Speed
+## Speed and cold start
 
-Measured on a 48 GB GPU capped at 32 GB: mean 3–4 s per sample, p95 ≈ 7 s, max ≈ 13 s; model loading ≈ 25 s.
+On a fresh RTX 5090 the first real generation compiles kernels (≈ 54 s with empty caches), which would push the first sample above the
+30 s/sample limit. `Pipeline._warmup()` therefore runs two short dummy generations (prefill + decode, then a prefix-cache hit) while the
+models load and resets the prefix cache afterwards, so predictions are unchanged. Measured on RTX 5090 (driver 595.91, empty caches):
+first sample 55.9 s → 1.9 s; mean 2.95 s per sample, max 5.1 s; model loading ≈ 136 s including the warm-up. On the public test (634 samples,
+48 GB GPU capped at 32 GB): mean 3.95 s, p95 6.9 s, max 10.2 s.

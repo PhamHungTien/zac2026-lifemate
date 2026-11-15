@@ -39,7 +39,8 @@ transcript would lose. The same format is used for SFT data (with real out-of-fo
 4. Stop when the model answers with text and no call, or when the per-sample time budget (25 s) is reached.
 5. Missing mandatory information → `sys.ask_missing_info`; nothing applicable → no tool call.
 
-Exactly one `ToolEnv` is created per sample; the timer starts before reading any audio.
+Exactly one `ToolEnv` is created per sample; the timer starts before reading any audio. Before the first sample, `Pipeline._warmup()` runs two
+dummy generations during model loading so that one-time kernel compilation on a new GPU never lands inside a timed sample.
 
 ## Deterministic guards (v4.3c)
 

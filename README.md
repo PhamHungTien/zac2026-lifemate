@@ -98,8 +98,9 @@ Training from scratch (ASR fine-tuning, synthetic data, 10 LoRA members, soup) i
 
 ## Hardware
 
-Training: 2 × NVIDIA RTX 5880 Ada (48 GB). Inference target: 1 × RTX 5090 (32 GB), 16 CPU cores; ≈ 3–4 s per sample on average
-(audio decoding + both ASR models + all agent steps), model loading ≈ 25 s.
+Training: 2 × NVIDIA RTX 5880 Ada (48 GB). Inference target: 1 × RTX 5090 (32 GB), 16 CPU cores; ≈ 3 s per sample on average on an
+RTX 5090 (audio decoding + both ASR models + all agent steps, max ≈ 5 s on our checks), well under the 30 s/sample limit; model loading
+including a kernel warm-up ≈ 2 min.
 
 ## Data and models
 

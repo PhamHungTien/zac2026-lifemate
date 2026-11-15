@@ -104,8 +104,30 @@ class Pipeline:
         self.sp0 = SamplingParams(temperature=0.0, max_tokens=768, stop=["<|im_end|>"], skip_special_tokens=False, seed=0, logprobs=20) if a.rescue > 0 else self.sp
         self.TC = self.tok.encode("<tool_call>", add_special_tokens=False)[0]
         self.max_prompt = 0
+        self._warmup()
         self.t_load = time.time() - T0
         print(f"[infer] load model: {self.t_load:.1f}s", flush=True)
+
+    def _warmup(self):
+        """Chạy thử trước khi xử lý mẫu (tính vào thời gian nạp model, không vào thời gian từng mẫu). Trên GPU chạy lần đầu (vd RTX 5090, sm_120)
+        vLLM/FlashInfer/Triton biên dịch kernel ở lượt sinh thật đầu tiên (đo được ~50 s ở mẫu đầu). Hai lượt sinh giả (prefill + decode, rồi nhánh
+        trúng prefix cache) kích hoạt việc biên dịch; sau đó xoá prefix cache để mẫu đầu tiên tính lại từ đầu như mọi mẫu — kết quả không đổi."""
+        t = time.time()
+        try:
+            import prompt as _pr
+            from agent import render_chat
+            from vllm import SamplingParams
+            tools = "\n".join(_pr.render_tool(x) for x in list(self.catalog.values())[:40])
+            msgs = [{"role": "system", "content": _pr.SYSTEM_RULES + "\n" + tools},
+                    {"role": "user", "content": _pr.dual_text("xin chào, hôm nay thời tiết thế nào", "xin chào hôm nay thời tiết thế nào")}]
+            sp = SamplingParams(temperature=0.0, max_tokens=48, seed=0)
+            p1 = render_chat(msgs)
+            o = self.llm.generate([p1], sp, use_tqdm=False)[0].outputs[0].text
+            self.llm.generate([p1 + o + "<|im_end|>\n<|im_start|>user\nok<|im_end|>\n<|im_start|>assistant\n"], sp, use_tqdm=False)
+            self.llm.reset_prefix_cache()
+            print(f"[infer] warmup: {time.time() - t:.1f}s", flush=True)
+        except Exception as e:
+            print(f"[infer] warmup bỏ qua ({type(e).__name__}: {e})", flush=True)
 
     def items(self):
         return self.common.load_split(self.split)
