@@ -1,7 +1,7 @@
 """Pipeline cuối (Docker): /data -> ASR -> agent (vLLM) -> result/submission.jsonl
 Chế độ mặc định 'seq': xử lý TỪNG mẫu (ASR các câu của mẫu + vòng agent), đo thời gian từng mẫu, ngưỡng an toàn per-sample.
 python infer.py --data /data --asr_model /app/models/asr --llm /app/models/llm --out /app/result/submission.jsonl"""
-import os, sys, json, time, argparse, random, gc, statistics, math
+import os, sys, json, time, argparse, random, gc, statistics, math, traceback
 os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -33,14 +33,21 @@ class ASR:
     def __call__(self, paths, bs=4):
         """Theo lô tối đa bs câu: cache cross-attention của beam search tỉ lệ với (số câu × beams) — một mẫu có tới 13 audio ×5 beam
         ≈ 16 GB đã gây OOM khi chung GPU với vLLM (v2test 06/11). Đặc trưng mel luôn đệm 30 s nên chia lô không đổi đầu vào encoder.
-        OOM → giải phóng cache, chạy lại từng câu."""
+        OOM → chạy lại từng câu. Bước chạy lại nằm NGOÀI khối except: trong except, traceback còn giữ tensor của lô vừa lỗi nên bộ nhớ
+        chưa được trả (FAQ PyTorch về xử lý OOM). Máy 24 GB (A30): lô 4 câu × 5 beam cần ~5 GB, sát phần bộ nhớ còn lại ngoài vLLM.
+        Không OOM thì kết quả không đổi."""
         if not paths: return []
         out = []
         for i in range(0, len(paths), bs):
             ch = paths[i:i + bs]
-            try: out += self._gen(ch)
-            except self.torch.cuda.OutOfMemoryError:
-                self.torch.cuda.empty_cache(); out += [self._gen([p])[0] for p in ch]
+            res = None
+            try: res = self._gen(ch)
+            except self.torch.cuda.OutOfMemoryError: pass
+            if res is None:   # đã ra khỏi except: tensor của lô lỗi được giải phóng, gc + trả cache rồi mới chạy lại
+                gc.collect(); self.torch.cuda.empty_cache()
+                print(f"[infer] ASR hết bộ nhớ GPU với lô {len(ch)} câu -> chạy lại từng câu", flush=True)
+                res = [self._gen([p])[0] for p in ch]
+            out += res
         self.torch.cuda.empty_cache()
         return out
 
@@ -133,7 +140,42 @@ class Pipeline:
         return self.common.load_split(self.split)
 
     def predict(self, it):
-        """-> (dòng kết quả {id, tool_calls, state_hash, time(ms)}, bản ghi thời gian). time đo từ trước khi đọc audio."""
+        """-> (dòng kết quả {id, tool_calls, state_hash, time(ms)}, bản ghi thời gian). Dùng chung cho predict.py và notebook.
+        Lưới an toàn từng mẫu: lỗi bất thường ở một mẫu (vd hết bộ nhớ GPU trên máy 24 GB) không được làm dừng cả lượt chạy.
+        Lỗi -> dọn bộ nhớ, huỷ yêu cầu vLLM còn dở, chạy lại mẫu đó một lần với ToolEnv mới; vẫn lỗi -> ghi dòng không gọi tool
+        (state_hash của môi trường ban đầu). Không lỗi thì trả đúng kết quả của _predict_once. time tính từ lần thử đầu."""
+        t0 = time.perf_counter()
+        try:
+            return self._predict_once(it)
+        except Exception:
+            err = traceback.format_exc()
+        self._recover(it.get("id"), err, "chạy lại mẫu một lần")
+        try:
+            line, rec = self._predict_once(it)
+        except Exception:
+            self._recover(it.get("id"), traceback.format_exc(), "ghi dòng không gọi tool")
+            try: h = self.common.tool_env(self.split, it["id"]).get_state_hash()
+            except Exception: h = ""
+            line = {"id": it["id"], "tool_calls": [], "state_hash": h, "time": 0}
+            rec = {"id": it["id"], "sec": 0.0, "asr_sec": 0.0, "steps": 0, "n_audio": 0, "cut_by_budget": False, "failed": True}
+        rec["retried"] = True
+        ms = int((time.perf_counter() - t0) * 1000); line["time"] = ms; rec["sec"] = round(ms / 1000, 3)
+        return line, rec
+
+    def _recover(self, sid, err, action):
+        """Dọn sau lỗi: huỷ mọi yêu cầu vLLM chưa xong (LLM.generate trả về MỌI yêu cầu đã xong, kể cả yêu cầu cũ còn treo), gc + trả cache GPU."""
+        print(f"[infer] LỖI ở mẫu {sid} -> {action}\n{err}", flush=True)
+        try:
+            eng = self.llm.llm_engine; ids = list(eng.output_processor.request_states.keys())
+            if ids: eng.abort_request(ids, internal=True)
+        except Exception as e:
+            print(f"[infer] không huỷ được yêu cầu vLLM còn dở ({type(e).__name__}: {e})", flush=True)
+        gc.collect()
+        try: self.asr.torch.cuda.empty_cache()
+        except Exception: pass
+
+    def _predict_once(self, it):
+        """Một mẫu: ASR các câu -> vòng agent (vLLM) trên đúng một ToolEnv. time đo từ trước khi đọc audio."""
         from agent_batch import Episode
         from agent import parse_calls
         a, common, root, split = self.a, self.common, self.root, self.split
@@ -196,7 +238,8 @@ def main(argv=None, defaults=None):
     q = lambda p: secs[min(len(secs) - 1, int(p * len(secs)))]
     summ = {"n": len(secs), "load_sec": round(P.t_load, 1), "predict_sec": round(time.time() - tp0, 1), "total_sec": round(time.time() - T0, 1), "p50": q(0.5), "p95": q(0.95), "max": secs[-1],
             "mean": round(statistics.mean(secs), 3), "n_over_30s": sum(s > 30 for s in secs), "n_cut_by_budget": sum(t["cut_by_budget"] for t in timing),
-            "max_prompt_tokens": P.max_prompt, "max_model_len": a.max_len}
+            "max_prompt_tokens": P.max_prompt, "max_model_len": a.max_len,
+            "n_retried": sum(bool(t.get("retried")) for t in timing), "n_failed": sum(bool(t.get("failed")) for t in timing)}
     with open(os.path.join(os.path.dirname(a.out) or ".", "timing.jsonl"), "w") as tf:
         for t in timing: tf.write(json.dumps(t) + "\n")
         tf.write(json.dumps({"summary": summ}) + "\n")

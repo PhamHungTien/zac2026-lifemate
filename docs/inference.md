@@ -49,3 +49,13 @@ On a fresh RTX 5090 the first real generation compiles kernels (≈ 54 s with em
 models load and resets the prefix cache afterwards, so predictions are unchanged. Measured on RTX 5090 (driver 595.91, empty caches):
 first sample 55.9 s → 1.9 s; mean 2.95 s per sample, max 5.1 s; model loading ≈ 136 s including the warm-up. On the public test (634 samples,
 48 GB GPU capped at 32 GB): mean 3.95 s, p95 6.9 s, max 10.2 s.
+
+### Memory safety on 24 GB GPUs
+
+The rules page lists an NVIDIA A30 (24 GB) as the grading GPU, while the Docker guide lists an RTX 5090 (32 GB); the image is built to run
+on both. vLLM takes 60 % of GPU memory, and PhoWhisper decodes at most 4 utterances × 5 beams per batch (about 5 GB of cross-attention
+cache), which leaves little headroom on a 24 GB card. On a CUDA out-of-memory error the batch is retried one utterance at a time *outside*
+the `except` block, after the failed batch's tensors have been released (retrying inside `except` keeps them alive through the traceback).
+`Pipeline.predict` adds a per-sample safety net: an unexpected error aborts any unfinished vLLM request, frees memory and re-runs the sample
+once with a fresh `ToolEnv`; if it fails again, the sample is written with no tool calls (initial state hash), so the run never stops.
+Without errors the output is unchanged.
